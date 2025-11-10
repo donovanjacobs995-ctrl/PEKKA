@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEKKA - Premium Fight Gear & Apparel (Prices in THB)</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // Custom Tailwind Configuration
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'bg-main': '#ffffff',
+                        'bg-secondary': '#f3f4f6',
+                        'accent': '#7c3aed',
+                        'accent-dark': '#6d28d9',
+                        'text-main': '#1f2937',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                },
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        html { scroll-behavior: smooth; }
+    </style>
+</head>
+<body class="bg-bg-main text-text-main font-sans">
+
+    <script>
+        // --- GLOBAL STATE ---
+        window.cartItems = [];
+        window.allProducts = []; // To store products fetched from the API
+        window.currentLanguage = localStorage.getItem('pekka_lang') || 'en';
+        window.chatHistory = [];
+        window.userId = localStorage.getItem('pekka_user_id') || crypto.randomUUID();
+        localStorage.setItem('pekka_user_id', window.userId);
+
+        // --- API BASE URL ---
+        const API_BASE_URL = 'http://localhost:3000';
+
+        /**
+         * Formats a number as Thai Baht (THB) currency.
+         */
+        window.formatCurrency = function(amount) {
+            if (typeof amount !== 'number' || isNaN(amount)) amount = parseFloat(amount) || 0;
+            const roundedAmount = Math.round(amount * 100) / 100;
+            const formatted = roundedAmount.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            return `฿${formatted}`;
+        };
+
+        // --- TRANSLATION DATA (English and Thai) ---
+        const translations = {
+            'en': {
+                'shop': 'Shop', 'contact': 'Contact', 'strong_as_rock': 'Hit like a rock. Train like a champion.',
+                'shop_fight_gear': 'Shop Fight Gear', 'view_all_apparel': 'View All Apparel', 'top_sellers_title': 'Our Top Sellers',
+                'top_sellers_subtitle': 'Explore the gear trusted by professionals in the cage and the gym.', 'add': 'Add',
+                'cart_loadout': 'Your Combat Loadout', 'subtotal': 'Subtotal:', 'shipping_tax': 'Shipping/Tax (Calculated at Checkout):',
+                'estimated_total': 'Estimated Total (THB):', 'proceed_to_checkout': 'Proceed to Checkout',
+                'empty_cart_message': "Your cart is empty, warrior. Time to gear up!", 'quantity_increased': 'quantity increased!',
+                'added_to_cart': 'added to cart!', 'removed_from_cart': 'removed from cart.',
+                'quantity_updated': 'Quantity for [NAME] updated to [QTY].', 'order_placed_message': 'Order placed successfully! Check the console for the new order ID.',
+                'bot_title': 'PEKKA Assistant', 'bot_welcome': 'Welcome! How can I help you? Try asking about "price" or "shipping".',
+                'bot_options': 'Quick Options', 'bot_placeholder': 'Ask a question...', 'bot_answer_price': 'All prices are in **Thai Baht (฿THB)**.',
+                'bot_answer_shipping': 'This is a simulation. We would ship your order within 2 business days.',
+                'bot_answer_contact': 'You can contact us at **maskcross453@gmail.com**.', 'faq_price': 'Pricing',
+                'faq_shipping': 'Shipping', 'faq_contact': 'Contact', 'bot_sorry': "Sorry, I couldn't find an answer. Please try asking about **price**, **shipping**, or **contact**.",
+                'customer_service': 'Customer Service', 'shipping_returns': 'Shipping & Returns', 'size_guide': 'Size Guide', 'faq': 'FAQ',
+                'quick_links': 'Quick Links', 'all_products': 'All Products', 'about_us': 'About Us', 'sponsorship': 'Athlete Sponsorship',
+                'connect': 'Connect', 'footer_tagline': 'Gear that stands the test of the fight.',
+            },
+            'th': {
+                'shop': 'ร้านค้า', 'contact': 'ติดต่อ', 'strong_as_rock': 'ชกเหมือนหินผา ฝึกเหมือนแชมป์', 'shop_fight_gear': 'ช็อปอุปกรณ์ต่อสู้',
+                'view_all_apparel': 'ดูเครื่องแต่งกายทั้งหมด', 'top_sellers_title': 'สินค้าขายดีที่สุด', 'top_sellers_subtitle': 'สำรวจอุปกรณ์ที่มืออาชีพไว้วางใจ',
+                'add': 'เพิ่ม', 'cart_loadout': 'รายการอุปกรณ์ของคุณ', 'subtotal': 'ราคารวมย่อย:', 'shipping_tax': 'ค่าจัดส่ง/ภาษี:',
+                'estimated_total': 'ยอดรวมโดยประมาณ (THB):', 'proceed_to_checkout': 'ดำเนินการชำระเงิน', 'empty_cart_message': "รถเข็นของคุณว่างเปล่า!",
+                'quantity_increased': 'เพิ่มจำนวนแล้ว!', 'added_to_cart': 'เพิ่มในรถเข็นแล้ว!', 'removed_from_cart': 'นำออกจากรถเข็นแล้ว',
+                'quantity_updated': 'จำนวน [NAME] อัปเดตเป็น [QTY]', 'order_placed_message': 'สั่งซื้อสำเร็จ! ตรวจสอบคอนโซลสำหรับ ID คำสั่งซื้อใหม่',
+                'bot_title': 'ผู้ช่วย PEKKA', 'bot_welcome': 'ยินดีต้อนรับ! ฉันจะช่วยคุณได้อย่างไร? ลองถามเกี่ยวกับ "ราคา" หรือ "การจัดส่ง"',
+                'bot_options': 'ตัวเลือกด่วน', 'bot_placeholder': 'ถามคำถาม...', 'bot_answer_price': 'ราคาทั้งหมดเป็น **บาทไทย (฿THB)**',
+                'bot_answer_shipping': 'นี่คือการจำลอง เราจะจัดส่งใน 2 วันทำการ', 'bot_answer_contact': 'ติดต่อเราได้ที่ **maskcross453@gmail.com**',
+                'faq_price': 'ราคา', 'faq_shipping': 'การจัดส่ง', 'faq_contact': 'ติดต่อ', 'bot_sorry': 'ขออภัย ฉันไม่พบคำตอบ',
+                'customer_service': 'บริการลูกค้า', 'shipping_returns': 'การจัดส่งและคืนสินค้า', 'size_guide': 'คู่มือขนาด', 'faq': 'คำถามที่พบบ่อย',
+                'quick_links': 'ลิงก์ด่วน', 'all_products': 'สินค้าทั้งหมด', 'about_us': 'เกี่ยวกับเรา', 'sponsorship': 'สนับสนุนนักกีฬา',
+                'connect': 'เชื่อมต่อ', 'footer_tagline': 'อุปกรณ์ที่ทนทานต่อการต่อสู้',
+            }
+        };
+
+        window.getTranslation = function(key, substitutions = {}) {
+            let text = translations[window.currentLanguage]?.[key] || translations['en'][key] || key;
+            for (const placeholder in substitutions) {
+                text = text.replace(`[${placeholder}]`, substitutions[placeholder]);
+            }
+            return text;
+        };
+
+        function translateUI() {
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (el.placeholder) el.placeholder = getTranslation(key);
+                else el.textContent = getTranslation(key);
+            });
+            const heroTitle = document.getElementById('hero-title');
+            if (heroTitle) {
+                const titleText = getTranslation('strong_as_rock');
+                let coloredHtml = titleText;
+                if (window.currentLanguage === 'en') coloredHtml = titleText.replace('rock', '<span class="text-accent">rock</span>').replace('champion', '<span class="text-accent">champion</span>');
+                else if (window.currentLanguage === 'th') coloredHtml = titleText.replace('หินผา', '<span class="text-accent">หินผา</span>').replace('แชมป์', '<span class="text-accent">แชมป์</span>');
+                heroTitle.innerHTML = coloredHtml;
+            }
+            document.querySelectorAll('.lang-btn').forEach(btn => {
+                btn.classList.toggle('bg-accent', btn.getAttribute('data-lang') === window.currentLanguage);
+                btn.classList.toggle('text-white', btn.getAttribute('data-lang') === window.currentLanguage);
+            });
+        }
+
+        window.setLanguage = function(lang, save = true) {
+            window.currentLanguage = lang;
+            if (save) localStorage.setItem('pekka_lang', lang);
+            translateUI();
+            renderCartItems();
+            renderProductGrid();
+            if(!document.getElementById('chatbot-modal').classList.contains('hidden')) renderChatHistory();
+        }
+
+        window.showMessage = function(text, type = 'success') {
+            const messageBox = document.getElementById('message-box');
+            messageBox.textContent = text;
+            messageBox.className = 'fixed top-16 right-4 p-3 text-white rounded-lg shadow-xl transition-all duration-300 z-50';
+            messageBox.classList.add(type === 'success' ? 'bg-green-600' : 'bg-red-600', 'opacity-100', 'scale-100');
+            setTimeout(() => messageBox.classList.add('opacity-0', 'scale-95'), 2000);
+        }
+
+        // --- PRODUCT & CART LOGIC ---
+        function renderProductGrid() {
+            const productGrid = document.getElementById('product-grid');
+            productGrid.innerHTML = '';
+            window.allProducts.forEach(product => {
+                const productCard = document.createElement('div');
+                productCard.className = 'bg-bg-main p-4 rounded-xl shadow-lg border border-gray-200 transition duration-300 hover:shadow-accent/30 transform hover:scale-[1.01]';
+                productCard.innerHTML = `
+                    <img src="${product.image_url}" onerror="this.onerror=null; this.src='https://placehold.co/400x400/f3f4f6/7c3aed?text=PEKKA'" alt="${product.name}" class="rounded-lg w-full object-cover aspect-square mb-4 border">
+                    <h3 class="text-xl font-bold">${product.name}</h3>
+                    <p class="text-sm text-accent font-semibold mb-2">${product.category}</p>
+                    <div class="flex justify-between items-center mt-3">
+                        <span class="text-2xl font-extrabold">${formatCurrency(product.price)}</span>
+                        <button onclick="addToCart(${product.product_id})" class="flex items-center space-x-2 px-4 py-2 bg-accent hover:bg-accent-dark text-white font-bold rounded-lg transition duration-300 shadow-md">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
+                            <span data-i18n="add">${getTranslation('add')}</span>
+                        </button>
+                    </div>`;
+                productGrid.appendChild(productCard);
+            });
+        }
+
+        function updateCartUI() {
+            const totalItems = window.cartItems.reduce((sum, item) => sum + item.quantity, 0);
+            document.getElementById('cart-count').textContent = totalItems;
+            renderCartItems();
+        }
+
+        function renderCartItems() {
+            const cartContent = document.getElementById('cart-content');
+            const subtotalEl = document.getElementById('cart-subtotal');
+            const totalEl = document.getElementById('cart-total');
+            const checkoutBtn = document.getElementById('checkout-button');
+
+            cartContent.innerHTML = '';
+            let subtotal = 0;
+
+            if (window.cartItems.length === 0) {
+                cartContent.innerHTML = `<p class="text-gray-500 text-center py-8" data-i18n="empty_cart_message">${getTranslation('empty_cart_message')}</p>`;
+                checkoutBtn.disabled = true;
+                checkoutBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                checkoutBtn.disabled = false;
+                checkoutBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                window.cartItems.forEach(item => {
+                    const itemTotal = item.price * item.quantity;
+                    subtotal += itemTotal;
+                    const itemElement = document.createElement('div');
+                    itemElement.className = 'flex items-center justify-between p-3 border-b';
+                    itemElement.innerHTML = `
+                        <div class="flex-1 min-w-0 pr-4">
+                            <p class="font-semibold truncate">${item.name}</p>
+                            <p class="text-sm text-gray-500">${formatCurrency(item.price)}</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button onclick="updateItemQuantity(${item.cart_id}, ${item.quantity - 1})" class="w-8 h-8 flex items-center justify-center text-accent border border-accent rounded-md hover:bg-accent hover:text-white transition">-</button>
+                            <span class="font-bold w-6 text-center">${item.quantity}</span>
+                            <button onclick="updateItemQuantity(${item.cart_id}, ${item.quantity + 1})" class="w-8 h-8 flex items-center justify-center text-accent border border-accent rounded-md hover:bg-accent hover:text-white transition">+</button>
+                        </div>
+                        <div class="w-20 text-right font-bold">${formatCurrency(itemTotal)}</div>
+                        <button onclick="removeItemFromCart(${item.cart_id})" class="ml-4 p-1 text-red-500 hover:text-red-700 transition rounded-full hover:bg-red-50">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>`;
+                    cartContent.appendChild(itemElement);
+                });
+            }
+            subtotalEl.textContent = formatCurrency(subtotal);
+            totalEl.textContent = formatCurrency(subtotal);
+        }
+
+        async function addToCart(productId) {
+            const product = window.allProducts.find(p => p.product_id === productId);
+            if (!product) return;
+
+            try {
+                await fetch(`${API_BASE_URL}/api/cart`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId: window.userId, productId, quantity: 1 })
+                });
+                await fetchCart();
+                showMessage(`${product.name} ${getTranslation('added_to_cart')}`);
+            } catch (error) {
+                console.error('Error adding to cart:', error);
+                showMessage('Failed to add item to cart.', 'error');
+            }
+        };
+
+        async function updateItemQuantity(cartId, newQuantity) {
+            if (newQuantity < 1) {
+                await removeItemFromCart(cartId);
+                return;
+            }
+
+            try {
+                await fetch(`${API_BASE_URL}/api/cart/${cartId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ quantity: newQuantity })
+                });
+                await fetchCart();
+                const item = window.cartItems.find(i => i.cart_id === cartId);
+                if(item) showMessage(getTranslation('quantity_updated', {'NAME': item.name, 'QTY': newQuantity}));
+            } catch (error) {
+                console.error('Error updating cart:', error);
+                showMessage('Failed to update cart.', 'error');
+            }
+        };
+
+        async function removeItemFromCart(cartId) {
+            try {
+                await fetch(`${API_BASE_URL}/api/cart/${cartId}`, {
+                    method: 'DELETE'
+                });
+                const item = window.cartItems.find(i => i.cart_id === cartId);
+                await fetchCart();
+                if(item) showMessage(`${item.name} ${getTranslation('removed_from_cart')}`);
+            } catch (error) {
+                console.error('Error removing from cart:', error);
+                showMessage('Failed to remove item from cart.', 'error');
+            }
+        };
+
+        window.processCheckout = async () => {
+            if (window.cartItems.length === 0) return;
+            const totalAmount = window.cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const orderData = {
+                customer_name: 'Guest User', // Placeholder name
+                total_amount: totalAmount,
+                items: window.cartItems.map(item => ({
+                    product_id: item.product_id,
+                    quantity: item.quantity,
+                    price: item.price
+                }))
+            };
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/orders`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(orderData)
+                });
+                if (!response.ok) throw new Error('Order creation failed');
+                const result = await response.json();
+                console.log('Order created:', result);
+                showMessage(getTranslation('order_placed_message'));
+
+                // Clear the cart on the backend for this user
+                const deletePromises = window.cartItems.map(item => removeItemFromCart(item.cart_id));
+                await Promise.all(deletePromises);
+
+                window.cartItems = [];
+                updateCartUI();
+                toggleCartModal();
+            } catch (error) {
+                console.error('Checkout error:', error);
+                showMessage('Failed to place order.', 'error');
+            }
+        };
+
+        async function fetchProducts() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/products`);
+                if (!response.ok) throw new Error('Network response was not ok');
+                window.allProducts = await response.json();
+                renderProductGrid();
+            } catch (error) {
+                console.error('Failed to fetch products:', error);
+                document.getElementById('product-grid').innerHTML = '<p class="text-center text-red-500 col-span-full">Error loading products. Is the backend server running?</p>';
+            }
+        }
+
+        async function fetchCart() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/cart/${window.userId}`);
+                if (!response.ok) throw new Error('Network response was not ok');
+                window.cartItems = await response.json();
+                updateCartUI();
+            } catch (error) {
+                console.error('Failed to fetch cart:', error);
+            }
+        }
+
+        // --- CHATBOT --- (Self-contained, no changes needed)
+        const CHAT_BOT_NAME = 'PEKKA Assistant';
+        window.toggleChatbot = function() {
+            const modal = document.getElementById('chatbot-modal');
+            modal.classList.toggle('hidden');
+            if (!modal.classList.contains('hidden') && window.chatHistory.length === 0) postWelcomeMessage();
+        };
+        function renderChatHistory() {
+            const chatBody = document.getElementById('chatbot-body');
+            chatBody.innerHTML = '';
+            window.chatHistory.forEach(msg => {
+                postMessageToUI(msg.text, msg.sender, false);
+                if (msg.isBotWelcome) postFAQButtons(false);
+            });
+            chatBody.scrollTop = chatBody.scrollHeight;
+        }
+        function postMessageToUI(text, sender, addToHistory = true) {
+            const chatBody = document.getElementById('chatbot-body');
+            const msgEl = document.createElement('div');
+            msgEl.className = `flex ${sender === CHAT_BOT_NAME ? 'justify-start' : 'justify-end'} mb-4`;
+            msgEl.innerHTML = `<div class="${sender === CHAT_BOT_NAME ? 'bg-bg-secondary' : 'bg-accent text-white'} p-3 rounded-xl max-w-[80%] shadow-md">${text}</div>`;
+            chatBody.appendChild(msgEl);
+            chatBody.scrollTop = chatBody.scrollHeight;
+            if (addToHistory) window.chatHistory.push({ text, sender });
+        }
+        function postWelcomeMessage() {
+            const welcomeText = getTranslation('bot_welcome');
+            postMessageToUI(welcomeText, CHAT_BOT_NAME, true);
+            window.chatHistory[window.chatHistory.length - 1].isBotWelcome = true;
+            postFAQButtons(true);
+        }
+        function postFAQButtons() {
+            const chatBody = document.getElementById('chatbot-body');
+            const optionsContainer = document.createElement('div');
+            optionsContainer.className = 'flex flex-wrap gap-2 justify-start mb-4';
+            ['faq_price', 'faq_shipping', 'faq_contact'].forEach(key => {
+                const button = document.createElement('button');
+                button.textContent = getTranslation(key);
+                button.className = 'px-3 py-1 text-sm bg-gray-200 rounded-full hover:bg-gray-300 transition';
+                const query = getTranslation(key).toLowerCase().split(' ')[0];
+                button.onclick = () => window.processQuery(query, button.textContent);
+                optionsContainer.appendChild(button);
+            });
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = `<p class="text-sm font-semibold text-gray-700 mb-2">${getTranslation('bot_options')}</p>`;
+            wrapper.appendChild(optionsContainer);
+            chatBody.appendChild(wrapper);
+        }
+        window.processQuery = function(query, displayQuery) {
+            query = query.toLowerCase().trim();
+            const input = document.getElementById('chatbot-input');
+            postMessageToUI(displayQuery || input.value, 'User');
+            if (!displayQuery) input.value = '';
+
+            let responseKey = 'bot_sorry';
+            if (query.includes('price') || query.includes('ราคา')) responseKey = 'bot_answer_price';
+            else if (query.includes('ship') || query.includes('จัดส่ง')) responseKey = 'bot_answer_shipping';
+            else if (query.includes('contact') || query.includes('ติดต่อ')) responseKey = 'bot_answer_contact';
+
+            setTimeout(() => postMessageToUI(getTranslation(responseKey), CHAT_BOT_NAME), 500);
+        }
+        window.handleChatInput = (event) => {
+            if (event.key === 'Enter' && event.target.value.trim()) window.processQuery(event.target.value.trim());
+        }
+
+        // --- MODAL TOGGLES ---
+        window.toggleCartModal = () => document.getElementById('cart-modal').classList.toggle('hidden');
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchProducts();
+            fetchCart();
+            setLanguage(window.currentLanguage, false);
+        });
+    </script>
+
+
+    <!-- Header & Navigation --><header class="sticky top-0 bg-bg-main/95 backdrop-blur-sm z-20 shadow-lg border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex justify-between items-center">
+            <a href="#" class="flex-shrink-0"><img src="https://res.cloudinary.com/dv3ey7raw/image/upload/e_background_removal/f_png/v1761882227/IMG_5746_kmzlzq.jpg" alt="PEKKA Logo" class="h-10 w-auto"></a>
+            <div class="flex items-center space-x-6">
+                <div class="flex items-center space-x-2">
+                    <button onclick="setLanguage('en')" class="lang-btn font-bold text-sm px-2 py-1 rounded-md transition" data-lang="en">EN</button>
+                    <button onclick="setLanguage('th')" class="lang-btn font-bold text-sm px-2 py-1 rounded-md transition" data-lang="th">TH</button>
+                </div>
+                <nav class="hidden md:flex space-x-6 font-medium">
+                    <a href="#featured" class="hover:text-accent transition" data-i18n="shop">Shop</a>
+                    <a href="#contact" class="hover:text-accent transition" data-i18n="contact">Contact</a>
+                </nav>
+                <a href="#" onclick="toggleCartModal()" class="relative p-2 rounded-full hover:bg-bg-secondary transition">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
+                    <span id="cart-count" class="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-accent rounded-full">0</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Success/Error Message Box --><div id="message-box" class="fixed top-16 right-4 p-3 text-white rounded-lg shadow-xl opacity-0 scale-95 transition-all duration-300 z-50"></div>
+
+    <!-- Cart Modal --><div id="cart-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-30 flex justify-center items-center p-4" onclick="if(event.target.id === 'cart-modal') toggleCartModal()">
+        <div class="bg-bg-main w-full max-w-lg md:max-w-3xl rounded-xl shadow-2xl">
+            <div class="flex justify-between items-center p-5 border-b bg-bg-secondary">
+                <h3 class="text-2xl font-extrabold text-accent" data-i18n="cart_loadout">Your Combat Loadout</h3>
+                <button onclick="toggleCartModal()" class="text-gray-500 hover:text-text-main transition"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+            </div>
+            <div id="cart-content" class="max-h-96 overflow-y-auto p-5"></div>
+            <div class="p-5 border-t">
+                <div class="space-y-2 mb-4">
+                    <div class="flex justify-between font-medium"><span data-i18n="subtotal">Subtotal:</span><span id="cart-subtotal">฿0.00</span></div>
+                    <div class="flex justify-between text-sm text-gray-500"><span data-i18n="shipping_tax">Shipping/Tax:</span><span>฿0.00</span></div>
+                </div>
+                <div class="flex justify-between items-center text-2xl font-extrabold pt-4 border-t"><span data-i18n="estimated_total">Total:</span><span id="cart-total" class="text-accent">฿0.00</span></div>
+                <button id="checkout-button" class="mt-6 w-full py-3 text-lg font-bold rounded-xl text-white bg-accent hover:bg-accent-dark transition shadow-xl" onclick="processCheckout()" data-i18n="proceed_to_checkout">Proceed to Checkout</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hero Section --><section id="hero" class="relative py-20 md:py-32 overflow-hidden border-b bg-bg-secondary">
+        <div class="absolute inset-0 bg-cover bg-center opacity-30" style="background-image: url('https://placehold.co/1200x800/d1d5db/7c3aed?text=PEKKA')"></div>
+        <div class="relative max-w-7xl mx-auto px-4 text-center z-10">
+            <h1 id="hero-title" class="text-5xl sm:text-7xl font-extrabold tracking-tighter uppercase leading-tight"></h1>
+            <div class="mt-10 flex justify-center space-x-4">
+                <a href="#featured" class="px-8 py-3 text-xl font-bold rounded-xl text-white bg-accent hover:bg-accent-dark shadow-xl transition transform hover:scale-[1.05]" data-i18n="shop_fight_gear">Shop Fight Gear</a>
+                <a href="#" class="px-8 py-3 text-xl font-bold rounded-xl text-accent bg-bg-main border-2 border-accent hover:bg-bg-secondary transition" data-i18n="view_all_apparel">View All Apparel</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Featured Products Section --><section id="featured" class="py-16 sm:py-24">
+        <div class="max-w-7xl mx-auto px-4">
+            <h2 class="text-4xl font-extrabold text-center sm:text-5xl uppercase tracking-wider" data-i18n="top_sellers_title">Our Top Sellers</h2>
+            <p class="mt-4 text-xl text-gray-600 text-center max-w-3xl mx-auto" data-i18n="top_sellers_subtitle">Explore the gear trusted by professionals.</p>
+            <div id="product-grid" class="mt-12 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3"></div>
+        </div>
+    </section>
+
+    <!-- Footer --><footer id="contact" class="py-12 bg-bg-secondary border-t">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-8 border-b pb-8">
+                <div>
+                    <img src="https://res.cloudinary.com/dv3ey7raw/image/upload/e_background_removal/f_png/v1761882227/IMG_5746_kmzlzq.jpg" alt="PEKKA Logo" class="h-10">
+                    <p class="text-gray-600 text-sm mt-3" data-i18n="footer_tagline">Gear that stands the test of the fight.</p>
+                </div>
+                <div>
+                    <h4 class="font-bold text-lg mb-3 text-accent" data-i18n="customer_service">Customer Service</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="#" class="text-gray-600 hover:text-accent" data-i18n="shipping_returns">Shipping & Returns</a></li>
+                        <li><a href="#" class="text-gray-600 hover:text-accent" data-i18n="size_guide">Size Guide</a></li>
+                        <li><a href="#" class="text-gray-600 hover:text-accent" data-i18n="faq">FAQ</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-bold text-lg mb-3 text-accent" data-i18n="quick_links">Quick Links</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="#featured" class="text-gray-600 hover:text-accent" data-i18n="all_products">All Products</a></li>
+                        <li><a href="#" class="text-gray-600 hover:text-accent" data-i18n="about_us">About Us</a></li>
+                        <li><a href="#" class="text-gray-600 hover:text-accent" data-i18n="sponsorship">Athlete Sponsorship</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-bold text-lg mb-3 text-accent" data-i18n="connect">Connect</h4>
+                    <p class="text-sm text-gray-600">Email: <a href="mailto:maskcross453@gmail.com" class="hover:text-accent">maskcross453@gmail.com</a></p>
+                </div>
+            </div>
+            <div class="mt-8 pt-6 text-center text-sm text-gray-500">&copy; 2025 PEKKA Gear Company. All rights reserved.</div>
+        </div>
+    </footer>
+
+    <!-- Chatbot --><button onclick="toggleChatbot()" class="fixed bottom-4 right-4 bg-accent hover:bg-accent-dark text-white p-4 rounded-full shadow-2xl transition transform hover:scale-110 z-50"><svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg></button>
+    <div id="chatbot-modal" class="hidden fixed bottom-20 right-4 w-full max-w-sm h-[80vh] max-h-[500px] z-50">
+        <div class="bg-bg-main rounded-xl shadow-2xl flex flex-col h-full border-2 border-accent/50 overflow-hidden">
+            <div class="flex justify-between items-center p-4 bg-accent text-white"><h3 class="text-lg font-extrabold" data-i18n="bot_title">PEKKA Assistant</h3><button onclick="toggleChatbot()" class="p-1 rounded-full hover:bg-white/20"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button></div>
+            <div id="chatbot-body" class="flex-1 p-4 overflow-y-auto space-y-4 bg-gray-50"></div>
+            <div class="p-4 border-t bg-bg-main">
+                <div class="flex space-x-2">
+                    <input type="text" id="chatbot-input" class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-accent focus:border-accent" onkeydown="handleChatInput(event)" data-i18n="bot_placeholder" placeholder="Ask a question...">
+                    <button onclick="window.processQuery(document.getElementById('chatbot-input').value)" class="p-2 bg-accent hover:bg-accent-dark text-white rounded-lg transition shadow-md"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
